@@ -1,0 +1,64 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: run-training
+  title: Run training
+  description: Dispatches run-training-pipeline.yml (Argo Workflows + optional KubeRay tuning) with validated inputs.
+  tags: [ml, training]
+  annotations:
+    aiml.io/template-version: 1.0.0
+spec:
+  owner: group:default/aiml-platform-team
+  type: action
+  parameters:
+    - title: Run
+      required: [environment]
+      properties:
+        environment:
+          title: Environment
+          type: string
+          enum: [dev, prod]
+          default: dev
+        useRay:
+          title: Ray hyper-parameter tuning first
+          type: boolean
+          default: true
+        autoPromote:
+          title: Promote automatically if gates pass
+          type: boolean
+          default: true
+        minAccuracy:
+          title: Quality gate (test accuracy)
+          type: number
+          minimum: 0.5
+          maximum: 0.999
+          default: 0.85
+        repoUrl:
+          title: Repository
+          type: string
+          default: github.com?owner=Cloud-Deployment-Resources-asimshahibm&repo=DevSecOps-Series-AI-ML-Workload-deployment-on-Azure-AKS
+          ui:field: RepoUrlPicker
+          ui:options:
+            allowedHosts: [github.com]
+            requestUserCredentials:
+              secretsKey: USER_OAUTH_TOKEN
+              additionalScopes:
+                github: [workflow]
+  steps:
+    - id: dispatch
+      name: Dispatch training workflow
+      action: github:actions:dispatch
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+        workflowId: run-training-pipeline.yml
+        branchOrTagName: main
+        workflowInputs:
+          environment: ${{ parameters.environment }}
+          use_ray: ${{ parameters.useRay | string }}
+          auto_promote: ${{ parameters.autoPromote | string }}
+          min_accuracy: ${{ parameters.minAccuracy | string }}
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
+  output:
+    links:
+      - title: Workflow runs
+        url: https://github.com/Cloud-Deployment-Resources-asimshahibm/DevSecOps-Series-AI-ML-Workload-deployment-on-Azure-AKS/actions/workflows/run-training-pipeline.yml

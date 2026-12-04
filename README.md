@@ -55,6 +55,7 @@ Full detail, the ML threat model, compliance mapping (SLSA, NIST SSDF, CIS AKS, 
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | **Step-by-step deployment runbook** (Phase 0 → 13, incl. security setup 3A and security validation 9A) + alert playbooks |
 | [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) | Dashboards, **SLOs/SLIs + error-budget policy**, burn-rate alerting, **cost & billing** model |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Symptom → cause → fix tables |
+| [docs/self-service-portal/](docs/self-service-portal/README.md) | **Self-service portal (planned)**: Backstage-based internal developer platform — project plan, eight golden-path process flows with diagrams, runbooks, starter configs |
 | [docs/devsecops-pipeline.png](docs/devsecops-pipeline.png) | Pictorial DevSecOps pipeline: security tools per stage. Source: [docs/diagrams/devsecops_pipeline.py](docs/diagrams/devsecops_pipeline.py) |
 | [docs/architecture-pictorial.png](docs/architecture-pictorial.png) | Pictorial diagram with Azure / Kubernetes / tool icons. Source: [docs/diagrams/architecture_pictorial.py](docs/diagrams/architecture_pictorial.py) |
 

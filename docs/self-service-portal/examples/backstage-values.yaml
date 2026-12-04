@@ -1,0 +1,93 @@
+# platform/backstage/values.yaml — values for the Backstage Helm chart (oci://ghcr.io/backstage/charts/backstage).
+# Image is pinned by digest (written by CI, like the ML services). Secrets come from Key Vault via ExternalSecrets.
+backstage:
+  image:
+    registry: aimlexampleacr.azurecr.io
+    repository: aiml/backstage
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  replicas: 2
+  podLabels:
+    azure.workload.identity/use: "true"
+  args: ["--config", "app-config.yaml", "--config", "app-config.production.yaml"]
+  extraEnvVarsSecrets: [backstage-secrets]       # ExternalSecret below
+  extraVolumes:
+    - name: github-app
+      secret:
+        secretName: backstage-github-app
+  extraVolumeMounts:
+    - name: github-app
+      mountPath: /secrets/github-app
+      readOnly: true
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 1Gi }
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile: { type: RuntimeDefault }
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: { drop: [ALL] }
+  readinessProbe:
+    httpGet: { path: /.backstage/health/v1/readiness, port: 7007 }
+  livenessProbe:
+    httpGet: { path: /.backstage/health/v1/liveness, port: 7007 }
+
+serviceAccount:
+  create: true
+  name: backstage
+  annotations:
+    azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000019   # aiml-<env>-backstage (Terraform output)
+
+ingress:
+  enabled: true
+  className: azure-application-gateway
+  host: portal.<domain>
+  tls:
+    enabled: true
+    secretName: portal-tls
+  annotations:
+    appgw.ingress.kubernetes.io/ssl-redirect: "true"
+    appgw.ingress.kubernetes.io/health-probe-path: /.backstage/health/v1/readiness
+
+postgresql:
+  enabled: false                         # use the platform's Azure Database for PostgreSQL
+
+metrics:
+  serviceMonitor:
+    enabled: true
+
+# Rendered alongside the chart by the platform's extra-manifests pattern:
+extraDeploy:
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: backstage-secrets
+    spec:
+      refreshInterval: 1h
+      secretStoreRef: { kind: ClusterSecretStore, name: azure-key-vault }
+      target: { name: backstage-secrets }
+      data:
+        - secretKey: AZURE_PORTAL_CLIENT_ID
+          remoteRef: { key: portal-entra-client, property: clientId }
+        - secretKey: AZURE_PORTAL_CLIENT_SECRET
+          remoteRef: { key: portal-entra-client, property: clientSecret }
+        - secretKey: AZURE_TENANT_ID
+          remoteRef: { key: portal-entra-client, property: tenantId }
+        - secretKey: POSTGRES_PASSWORD
+          remoteRef: { key: postgres-backstage, property: password }
+        - secretKey: ARGOCD_DEV_TOKEN
+          remoteRef: { key: portal-argocd-token }
+  - apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: backstage-ingress
+    spec:
+      podSelector:
+        matchLabels: { app.kubernetes.io/name: backstage }
+      policyTypes: [Ingress]
+      ingress:
+        - from:
+            - ipBlock: { cidr: 10.10.16.0/24 }   # Application Gateway subnet (cloud.appGatewaySubnetCidr)
+          ports:
+            - { port: 7007, protocol: TCP }

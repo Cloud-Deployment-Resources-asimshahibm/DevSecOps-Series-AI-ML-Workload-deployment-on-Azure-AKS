@@ -1,0 +1,140 @@
+# portal/app-config.production.yaml — values in ${...} come from env vars filled by ExternalSecrets (Key Vault).
+app:
+  title: AI/ML Self-Service Portal
+  baseUrl: https://portal.<domain>
+
+organization:
+  name: AI/ML Platform
+
+backend:
+  baseUrl: https://portal.<domain>
+  listen:
+    port: 7007
+  cors:
+    origin: https://portal.<domain>
+  database:
+    client: pg
+    connection:
+      host: ${POSTGRES_HOST}            # platform-postgres ExternalName -> Flexible Server FQDN
+      port: 5432
+      user: backstage
+      password: ${POSTGRES_PASSWORD}
+      ssl:
+        rejectUnauthorized: true
+
+auth:
+  environment: production
+  session:
+    secret: ${AUTH_SESSION_SECRET}
+  providers:
+    microsoft:
+      production:
+        clientId: ${AZURE_PORTAL_CLIENT_ID}
+        clientSecret: ${AZURE_PORTAL_CLIENT_SECRET}
+        tenantId: ${AZURE_TENANT_ID}
+        domainHint: ${AZURE_TENANT_ID}
+        signIn:
+          resolvers:
+            - resolver: userIdMatchingUserEntityAnnotation
+    github:                              # second provider: lets templates act as the user in GitHub
+      production:
+        clientId: ${GITHUB_OAUTH_CLIENT_ID}
+        clientSecret: ${GITHUB_OAUTH_CLIENT_SECRET}
+
+integrations:
+  github:
+    - host: github.com
+      apps:
+        - $include: /secrets/github-app/github-app.yaml   # read-only GitHub App for catalog discovery
+  azureBlobStorage:
+    - accountName: ${TECHDOCS_STORAGE_ACCOUNT}           # no key: DefaultAzureCredential (Workload ID)
+
+catalog:
+  rules:
+    - allow: [Component, System, Domain, API, Resource, Location, Group, User, Template]
+  locations:
+    - type: url
+      target: https://github.com/Cloud-Deployment-Resources-asimshahibm/DevSecOps-Series-AI-ML-Workload-deployment-on-Azure-AKS/blob/main/catalog/all.yaml
+    - type: url
+      target: https://github.com/Cloud-Deployment-Resources-asimshahibm/DevSecOps-Series-AI-ML-Workload-deployment-on-Azure-AKS/blob/main/portal/templates/all.yaml
+      rules:
+        - allow: [Template]
+  providers:
+    microsoftGraphOrg:
+      default:
+        tenantId: ${AZURE_TENANT_ID}
+        clientId: ${AZURE_PORTAL_CLIENT_ID}
+        clientSecret: ${AZURE_PORTAL_CLIENT_SECRET}
+        user:
+          filter: accountEnabled eq true and userType eq 'Member'
+        group:
+          filter: startswith(displayName,'aiml-')
+        schedule:
+          frequency: { hours: 1 }
+          timeout: { minutes: 10 }
+    github:
+      services:
+        organization: Cloud-Deployment-Resources-asimshahibm
+        catalogPath: /catalog-info.yaml
+        filters:
+          topic:
+            include: [aiml-service]
+        schedule:
+          frequency: { minutes: 30 }
+          timeout: { minutes: 3 }
+
+techdocs:
+  builder: external                      # docs built and published in CI with techdocs-cli
+  generator:
+    runIn: local
+  publisher:
+    type: azureBlobStorage
+    azureBlobStorage:
+      containerName: techdocs
+      credentials:
+        accountName: ${TECHDOCS_STORAGE_ACCOUNT}
+
+kubernetes:
+  serviceLocatorMethod:
+    type: multiTenant
+  clusterLocatorMethods:
+    - type: config
+      clusters:
+        - name: aiml-dev
+          url: ${AKS_DEV_API_URL}
+          authProvider: azure            # Workload ID token for the AKS server app; AKS RBAC Reader only
+          caData: ${AKS_DEV_CA_DATA}
+        - name: aiml-prod
+          url: ${AKS_PROD_API_URL}
+          authProvider: azure
+          caData: ${AKS_PROD_CA_DATA}
+
+argocd:
+  appLocatorMethods:
+    - type: config
+      instances:
+        - name: aiml-dev
+          url: https://argocd-dev.<domain>
+          token: ${ARGOCD_DEV_TOKEN}       # read-only account "backstage"
+        - name: aiml-prod
+          url: https://argocd-prod.<domain>
+          token: ${ARGOCD_PROD_TOKEN}
+
+proxy:
+  endpoints:
+    /grafana/api:
+      target: https://grafana.<domain>/
+      headers:
+        Authorization: Bearer ${GRAFANA_VIEWER_TOKEN}
+    /opencost:
+      target: http://opencost.opencost.svc:9003
+      allowedMethods: [GET]
+
+permission:
+  enabled: true                          # policy module: ownership-based catalog + template execution rules
+
+scaffolder:
+  defaultAuthor:
+    name: aiml-portal
+    email: portal@<domain>
+  defaultCommitMessage: "chore: created by the AI/ML self-service portal"

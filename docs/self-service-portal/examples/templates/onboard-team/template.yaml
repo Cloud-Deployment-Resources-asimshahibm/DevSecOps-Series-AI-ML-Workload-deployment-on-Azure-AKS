@@ -1,0 +1,104 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: onboard-team
+  title: Onboard an AI/ML team
+  description: Namespaces, quotas, RBAC, Argo CD project, budget and identities for a new team — via one reviewed PR.
+  tags: [platform, tenancy]
+  annotations:
+    aiml.io/template-version: 1.0.0
+spec:
+  owner: group:default/aiml-platform-team
+  type: tenant
+  parameters:
+    - title: Team
+      required: [slug, displayName, membersGroupId, costCentre, budgetOwner]
+      properties:
+        slug:
+          title: Team slug
+          type: string
+          pattern: '^[a-z][a-z0-9-]{1,19}$'
+          description: lowercase, 2–20 chars; used in namespace names (<slug>-dev, <slug>-prod)
+        displayName:
+          title: Display name
+          type: string
+          maxLength: 60
+        membersGroupId:
+          title: Entra members group (object id)
+          type: string
+          pattern: '^[0-9a-f-]{36}$'
+        adminsGroupId:
+          title: Entra admins group (object id, optional)
+          type: string
+          pattern: '^[0-9a-f-]{36}$'
+        costCentre:
+          title: Cost centre
+          type: string
+          pattern: '^CC-[0-9]{4}$'
+        budgetOwner:
+          title: Budget owner e-mail
+          type: string
+          format: email
+    - title: Capacity
+      required: [tier, environments]
+      properties:
+        tier:
+          title: Quota tier
+          type: string
+          enum: [S, M, L, GPU-XL]
+          enumNames: ['S — 16 CPU, no GPU', 'M — 64 CPU, 2 GPU', 'L — 128 CPU, 4 GPU', 'GPU-XL — 8 GPU (lead approval)']
+          default: S
+        environments:
+          title: Environments
+          type: array
+          items: { type: string, enum: [dev, prod] }
+          uniqueItems: true
+          default: [dev]
+          ui:widget: checkboxes
+    - title: Repository
+      required: [repoUrl]
+      properties:
+        repoUrl:
+          title: Platform repository
+          type: string
+          ui:field: RepoUrlPicker
+          ui:options:
+            allowedHosts: [github.com]
+            allowedOwners: [Cloud-Deployment-Resources-asimshahibm]
+            allowedRepos: [DevSecOps-Series-AI-ML-Workload-deployment-on-Azure-AKS]
+            requestUserCredentials:
+              secretsKey: USER_OAUTH_TOKEN
+              additionalScopes:
+                github: [repo]
+  steps:
+    - id: render
+      name: Render tenant files
+      action: fetch:template
+      input:
+        url: ./skeleton            # tenants/${{ values.slug }}.yaml + terraform/envs/<env>/tenants.d/<slug>.auto.tfvars.json
+        values:
+          slug: ${{ parameters.slug }}
+          displayName: ${{ parameters.displayName }}
+          membersGroupId: ${{ parameters.membersGroupId }}
+          adminsGroupId: ${{ parameters.adminsGroupId }}
+          costCentre: ${{ parameters.costCentre }}
+          budgetOwner: ${{ parameters.budgetOwner }}
+          tier: ${{ parameters.tier }}
+          environments: ${{ parameters.environments }}
+          requestedBy: ${{ user.entity.metadata.name }}
+    - id: pr
+      name: Open onboarding PR
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+        branchName: onboard/${{ parameters.slug }}
+        title: 'Onboard team ${{ parameters.slug }} (tier ${{ parameters.tier }})'
+        description: |
+          Requested via the self-service portal by ${{ user.entity.metadata.name }}.
+          Tier ${{ parameters.tier }}, environments ${{ parameters.environments | join(", ") }}.
+          Review checklist: group ids resolve · tier matches request · GPU-XL has lead approval.
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
+  output:
+    links:
+      - title: Onboarding pull request
+        url: ${{ steps.pr.output.remoteUrl }}

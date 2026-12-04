@@ -1,0 +1,21 @@
+# Merge under `apps:` in argocd/app-of-apps/values.yaml
+apps:
+  backstage:
+    enabled: true
+    wave: 5
+    namespace: backstage
+    chart: { repo: ghcr.io/backstage/charts, name: backstage, version: 2.8.2 }   # OCI; pin, Renovate bumps
+    values: platform/backstage
+    cloudValues: |
+      serviceAccount:
+        annotations:
+          azure.workload.identity/client-id: {{ index .Values.cloud.clientIds "backstage" }}
+      backstage:
+        image:
+          registry: {{ .Values.cloud.acrLoginServer }}
+
+  tenants:
+    enabled: true
+    wave: -20                            # namespaces and quotas before workloads
+    namespace: argocd
+    path: charts/tenants                 # renders every tenants/*.yaml

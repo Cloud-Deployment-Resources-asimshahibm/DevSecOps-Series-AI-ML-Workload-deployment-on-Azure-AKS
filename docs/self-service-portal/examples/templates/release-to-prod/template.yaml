@@ -1,0 +1,54 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: release-to-prod
+  title: Release to production
+  description: Starts promote-prod.yml — re-verifies signatures, provenance, CVEs and DAST, then opens the prod PR.
+  tags: [release, production]
+  annotations:
+    aiml.io/template-version: 1.0.0
+spec:
+  owner: group:default/aiml-platform-team
+  type: action
+  parameters:
+    - title: Release
+      required: [changeRef]
+      properties:
+        changeRef:
+          title: Change record reference
+          type: string
+          pattern: '^(CHG|RFC)[0-9]{6,}$'
+        notes:
+          title: Release notes
+          type: string
+          maxLength: 2000
+          ui:widget: textarea
+        repoUrl:
+          title: Repository
+          type: string
+          default: github.com?owner=Cloud-Deployment-Resources-asimshahibm&repo=DevSecOps-Series-AI-ML-Workload-deployment-on-Azure-AKS
+          ui:field: RepoUrlPicker
+          ui:options:
+            allowedHosts: [github.com]
+            requestUserCredentials:
+              secretsKey: USER_OAUTH_TOKEN
+              additionalScopes:
+                github: [workflow]
+  steps:
+    - id: log
+      name: Record change reference
+      action: debug:log
+      input:
+        message: 'Release requested by ${{ user.entity.metadata.name }} under ${{ parameters.changeRef }}'
+    - id: dispatch
+      name: Start verified promotion
+      action: github:actions:dispatch
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+        workflowId: promote-prod.yml
+        branchOrTagName: main
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
+  output:
+    links:
+      - title: Promotion runs
+        url: https://github.com/Cloud-Deployment-Resources-asimshahibm/DevSecOps-Series-AI-ML-Workload-deployment-on-Azure-AKS/actions/workflows/promote-prod.yml

@@ -1,0 +1,113 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: ml-inference-service
+  title: FastAPI model service
+  description: Golden path for a model-serving API — repo, DevSecOps CI, Helm values, Argo CD app PR and catalog entry.
+  tags: [python, fastapi, ml, recommended]
+  annotations:
+    aiml.io/template-version: 1.0.0
+spec:
+  owner: group:default/aiml-platform-team
+  type: service
+  parameters:
+    - title: Service
+      required: [name, owner, modelName]
+      properties:
+        name:
+          title: Name
+          type: string
+          pattern: '^[a-z][a-z0-9-]{2,39}$'
+        description:
+          title: Description
+          type: string
+          maxLength: 200
+        owner:
+          title: Owning team
+          type: string
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        modelName:
+          title: Model name in the registry
+          type: string
+          pattern: '^[a-z][a-z0-9-]{2,39}$'
+        gpu:
+          title: Needs a GPU for inference
+          type: boolean
+          default: false
+    - title: Repository
+      required: [repoUrl]
+      properties:
+        repoUrl:
+          title: New repository
+          type: string
+          ui:field: RepoUrlPicker
+          ui:options:
+            allowedHosts: [github.com]
+            allowedOwners: [Cloud-Deployment-Resources-asimshahibm]
+            requestUserCredentials:
+              secretsKey: USER_OAUTH_TOKEN
+              additionalScopes:
+                github: [repo, workflow]
+  steps:
+    - id: fetch
+      name: Render skeleton
+      action: fetch:template
+      input:
+        url: ./skeleton          # app/, tests/, Dockerfile, chart values, .github/workflows/ci.yml (calls reusable DevSecOps workflow), catalog-info.yaml, mkdocs.yml
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          owner: ${{ parameters.owner }}
+          modelName: ${{ parameters.modelName }}
+          gpu: ${{ parameters.gpu }}
+    - id: publish
+      name: Create repository
+      action: publish:github
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+        description: ${{ parameters.description }}
+        repoVisibility: private
+        defaultBranch: main
+        topics: [aiml-service]
+        protectDefaultBranch: true
+        requireCodeOwnerReviews: true
+        requiredStatusCheckContexts: [devsecops-gates]
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
+    - id: register
+      name: Register in catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+    - id: argocd
+      name: Render Argo CD app entry
+      action: fetch:template
+      input:
+        url: ./platform-pr       # argocd/app-of-apps/apps.d/<name>.yaml (project ml-workloads)
+        targetPath: ./platform-pr
+        values:
+          name: ${{ parameters.name }}
+          owner: ${{ parameters.owner }}
+          repoUrl: ${{ steps.publish.output.remoteUrl }}
+    - id: platform-pr
+      name: Open platform PR
+      action: publish:github:pull-request
+      input:
+        repoUrl: github.com?owner=Cloud-Deployment-Resources-asimshahibm&repo=DevSecOps-Series-AI-ML-Workload-deployment-on-Azure-AKS
+        sourcePath: ./platform-pr
+        branchName: service/${{ parameters.name }}
+        title: 'Add service ${{ parameters.name }} (owner ${{ parameters.owner }})'
+        description: Created by the FastAPI model service template. Merge to deploy to dev.
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
+  output:
+    links:
+      - title: Repository
+        url: ${{ steps.publish.output.remoteUrl }}
+      - title: Platform pull request (deploy to dev)
+        url: ${{ steps['platform-pr'].output.remoteUrl }}
+      - title: Open in catalog
+        icon: catalog
+        entityRef: ${{ steps.register.output.entityRef }}

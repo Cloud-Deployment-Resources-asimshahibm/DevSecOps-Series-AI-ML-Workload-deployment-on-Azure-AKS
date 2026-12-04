@@ -1,0 +1,48 @@
+apiVersion: backstage.io/v1alpha1
+kind: Domain
+metadata:
+  name: ai-ml
+  description: AI/ML products and the platform they run on
+spec:
+  owner: group:default/aiml-platform-team
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: aiml-platform
+  description: AI/ML platform on Azure AKS (this repository)
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+    github.com/project-slug: Cloud-Deployment-Resources-asimshahibm/DevSecOps-Series-AI-ML-Workload-deployment-on-Azure-AKS
+spec:
+  owner: group:default/aiml-platform-team
+  domain: ai-ml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ml-inference
+  description: FastAPI model-serving API
+  tags: [python, fastapi, ml]
+  annotations:
+    backstage.io/kubernetes-id: ml-inference
+    argocd/app-name: ml-inference
+    github.com/project-slug: Cloud-Deployment-Resources-asimshahibm/DevSecOps-Series-AI-ML-Workload-deployment-on-Azure-AKS
+    backstage.io/techdocs-ref: dir:.
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/aiml-platform-team
+  system: aiml-platform
+  dependsOn:
+    - resource:default/model-registry
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: model-registry
+  description: Blob-backed model registry (az://<account>/models)
+spec:
+  type: ml-model-registry
+  owner: group:default/aiml-platform-team
+  system: aiml-platform

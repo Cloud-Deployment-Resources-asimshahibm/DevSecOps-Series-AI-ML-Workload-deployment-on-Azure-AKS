@@ -1,0 +1,21 @@
+# tenants/vision.yaml — produced by the "Onboard an AI/ML team" template (F1). Reviewed by the platform team.
+apiVersion: platform.aiml.io/v1
+kind: Tenant
+metadata:
+  name: vision
+  annotations:
+    aiml.io/created-by-template: onboard-team@1.0.0
+spec:
+  displayName: Computer Vision
+  costCentre: CC-4410
+  budgetOwner: vision-lead@example.com
+  tier: M                     # S | M | L | GPU-XL  (quota and default budget)
+  environments: [dev, prod]
+  groups:
+    members: 11111111-1111-1111-1111-111111111111    # aiml-vision-members (Entra object id)
+    admins: 22222222-2222-2222-2222-222222222222     # aiml-vision-admins
+  access:
+    dev: edit
+    prod: view
+  network:
+    allowFromNamespaces: [ingress-appgw]
